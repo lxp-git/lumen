@@ -1,0 +1,11 @@
+version: 2
+updates:
+  # Only the workflow's actions. Gradle dependencies stay out on purpose: their
+  # versions set the oldest AGP and OkHttp that an app using Lumen can have.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
