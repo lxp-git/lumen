@@ -43,6 +43,7 @@ in and weaves OkHttp. Release builds contain no Lumen code.
 |---|---|
 | Network | OkHttp HTTP: the whole launch, including traffic from before inspect; gzip and binary bodies decoded on view. Earlier launches stay on disk (`lumen.py sessions`) |
 | Network → Messages | OkHttp WebSocket; Socket.IO `transport=websocket` and OkHttp `transport=polling` |
+| Console: `ws.push(…)`, `ws.send(…)` | [Play the server](#play-the-server-on-a-websocket): the app's open OkHttp WebSocket receives a frame as if the server sent it; or send one as the app |
 | Console | logcat (`V`–`E`), paged; 7-day archive |
 | Network → Fetch / Local Overrides | Mock OkHttp (`src/debug/assets/lumen-mocks/*.json` also works without DevTools) |
 | Application → IndexedDB | SharedPreferences / DataStore / MMKV (view + delete) |
@@ -94,6 +95,37 @@ Match with `urlEquals`, `urlGlob` (`*`, `?`) or `urlContains`. Chrome's *Overrid
 works too, and with `lumen { mockRecordOverrides = true }` an override keeps answering after
 Chrome disconnects. All options: [setup reference](plugins/lumen/skills/lumen/references/setup.md#options).
 
+### Play the server on a WebSocket
+
+Chrome only shows WebSocket frames. Lumen's Console also takes a few `ws` commands that make
+the app receive frames as if its server had sent them, or send frames as the app. It runs no
+JavaScript, so arguments are literals:
+
+```js
+ws                                    // the open sockets, e.g. ws('4242.17') https://…/chat
+ws.push('{"type":"notice"}')          // the app receives it, as if from the server
+ws.push({type: 'notice'})             // objects and arrays as JSON
+ws('chat').push('hi')                 // pick by request id or URL substring
+ws.push(new Uint8Array([1, 2]))       // binary; also Uint8Array.fromBase64('AQI=')
+ws.pushEvent('chat message', {text: 'hi'})  // Socket.IO: 42["chat message",{"text":"hi"}]
+ws.send('{"action":"test"}')          // the app sends it to the server
+ws.sendEvent('refresh')               // a Socket.IO event from the app
+ws.close(1000, 'bye')
+```
+
+`ws.push` hands the frame to the app's own `WebSocketListener`, the way OkHttp delivers one
+from the server: the server never sees it, and it never runs while the app is still handling
+a frame. If the app's listener throws, the socket fails and the app gets `onFailure`, as it
+would with that frame from the server. Pushed frames show up in Network → Messages
+(`recv [pushed]` in `lumen.py req`). `ws.send` is the other direction: the frame goes out on
+the app's socket and the server's reply reaches the app as usual.
+
+With several sockets open, both ask which one; the event commands pick among Socket.IO
+connections and use the default namespace (push a raw `42/admin,[…]` for others). While you
+type, Console only previews (`would push …`); Enter acts. Polling sessions cannot push or
+send. Scripts and agents use `lumen.py ws push` / `ws send`, with `--event NAME` for
+Socket.IO.
+
 ## Terminal and AI agents
 
 [`lumen.py`](plugins/lumen/skills/lumen/scripts/lumen.py) speaks the same protocol over adb,
@@ -108,6 +140,8 @@ $L logs --level warning --since 10m
 $L kv set "SharedPreferences / settings / onboarded" false
 $L db sql app.db "SELECT * FROM users LIMIT 5"
 $L mock add --url-contains /v1/orders --status 500 --body '{"error":"boom"}'
+$L ws push --url chat '{"type":"notice"}' --wait 2  # the app receives it, as if from the server
+$L ws send --url chat '{"action":"test"}' --wait 2  # the app sends it; prints the replies
 $L ui --grep Button
 ```
 

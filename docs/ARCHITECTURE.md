@@ -71,7 +71,19 @@ logcat -v threadtime ──▶ LogArchive (pending batch ─▶ spill-NNNNNN.jso
 - **WebSockets**: `LumenWebSocketListener` / `LumenWebSocket` report frames;
   `WsFrameLog` keeps the newest frames per socket (Engine.IO ping/pong evicted first) for late
   attach. `WsFrameNetworkRows` adds one searchable XHR row per socket, because Chrome's
-  Network search skips WebSocket rows.
+  Network search skips WebSocket rows. Open sockets are also registered in `LiveWebSockets`
+  (on open, dropped on closing / close / failure), which is how DevTools pushes frames into
+  them and sends frames on them.
+- **Pushed frames** (`ws.push`, `Lumen.pushWebSocketFrame`) reach the app's own listener
+  through `LumenWebSocketListener.push`, as if OkHttp's reader thread had delivered them.
+  `ListenerGate` keeps OkHttp's guarantees: pushes run in order on one thread per socket,
+  never during `onOpen` / `onMessage` / `onClosing` (they share a lock with the reader), and
+  never after the server closed or the app got its last callback. If the app throws, the
+  gate does what OkHttp does with a frame from the server: it cancels the socket, gives the
+  app one `onFailure` with that exception, and swallows the callbacks the cancel causes. An
+  `Error` is only reported, since OkHttp would not catch it either. `onClosed` / `onFailure`
+  do not take the reader lock: OkHttp also calls them from its writer and ping threads, and a
+  slow pushed frame must not hold them back. The caller waits up to 3 s for the listener.
 - **Socket.IO polling** (`EngineIoPolling`) decodes Engine.IO packets from polling requests
   and promotes them onto a synthetic WebSocket row per session.
 - **Key-value stores** are read on demand (`inspector/kv`): SharedPreferences through the
@@ -90,11 +102,18 @@ unknown methods with `{}` so Chrome's startup sequence never stalls.
 Domains (`inspector/protocol/module`): `Network`, `Fetch` + `IO` (overrides / interception),
 `Log`, `Runtime`, `Page`, `Target`, `Browser`, `DOMStorage` + `IndexedDB` + `Storage`
 (key-value stores), `Database` (SQLite, scriptable only), and `Lumen`, a custom domain for
-segment switching, export, mock rules and the compact queries the CLI uses (`listRequests`,
-`getRequest`, `getLogs`). Current Chrome has no Console domain, so Lumen's own Console lines
-(a refused storage edit, the attach line) go out as `Log.entryAdded` through `CLog`, like
-logcat. `Network.emulateNetworkConditionsByRule` is answered with an error rather than `{}`:
-Lumen does not throttle, and Chrome reads `ruleIds` from a success.
+segment switching, export, mock rules, pushing and sending WebSocket frames (`listWebSockets`,
+`pushWebSocketFrame`, `sendWebSocketFrame`, `closeWebSocket`) and the compact queries the CLI
+uses (`listRequests`, `getRequest`, `getLogs`). Current Chrome has no Console domain, so
+Lumen's own Console lines (a refused storage edit, the attach line) go out as `Log.entryAdded`
+through `CLog`, like logcat. `Network.emulateNetworkConditionsByRule` is answered with an
+error rather than `{}`: Lumen does not throttle, and Chrome reads `ruleIds` from a success.
+
+There is no JavaScript engine. `Runtime.evaluate` answers Console input with `WsConsole`,
+which parses a few `ws` commands with literal arguments (`ws.push('…')`, `ws('chat').send({…})`,
+`ws.pushEvent('name', …)`, `ws.list()`, `ws.close()`) and pushes or sends through
+`LiveWebSockets` too. It acts only for Enter in the Console (`objectGroup` `console`, no
+`throwOnSideEffect`): Chrome also evaluates while you type, and those calls only preview.
 
 When `scripts/lumen-proxy.sh` runs, an `app_process` sidecar (`DevtoolsProxy`) holds the
 abstract socket for the whole USB session and forwards to the app's loopback port, so the

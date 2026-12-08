@@ -13,8 +13,13 @@ class Demos(private val graph: AppGraph) {
   private val http = HttpDemo(graph)
   private val sockets = SocketDemo(graph.okHttp)
 
-  suspend fun run(scenario: Scenario, report: Report) {
-    val scenarios = if (scenario == Scenario.ALL) Scenario.entries - Scenario.ALL else listOf(scenario)
+  /** [socketIoUrl] overrides the Socket.IO server of [Scenario.WEBSOCKET_OPEN]. */
+  suspend fun run(scenario: Scenario, report: Report, socketIoUrl: String? = null) {
+    val scenarios = if (scenario == Scenario.ALL) {
+      Scenario.entries - Scenario.ALL - Scenario.WEBSOCKET_OPEN // that one waits 5 minutes
+    } else {
+      listOf(scenario)
+    }
     for (s in scenarios) {
       report("▶ ${s.title}")
       try {
@@ -22,6 +27,7 @@ class Demos(private val graph: AppGraph) {
           Scenario.HTTP -> http.run(report)
           Scenario.MOCK -> http.runMocks(report)
           Scenario.WEBSOCKET -> sockets.webSocket(report)
+          Scenario.WEBSOCKET_OPEN -> sockets.webSocketOpen(report, socketIoUrl ?: SocketDemo.SOCKET_IO)
           Scenario.SOCKET_IO -> sockets.socketIo(report)
           Scenario.LOGCAT -> LogcatDemo.run(report)
           Scenario.STORAGE -> graph.settings.seed().forEach(report)

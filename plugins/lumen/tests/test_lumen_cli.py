@@ -206,6 +206,85 @@ class CdpClientTest(unittest.TestCase):
                           "maxFrames": 100}, sent[2])
         client.ws.close()
 
+    def test_ws_send_waits_for_the_reply_and_old_agents_explain_themselves(self):
+        frames = [{"time": 900, "dir": "recv", "payload": "before", "opcode": 1, "truncated": False},
+                  {"time": 1000, "dir": "send", "payload": "{\"action\":\"test\"}", "opcode": 1,
+                   "truncated": False},
+                  {"time": 1040, "dir": "recv", "payload": "{\"ok\":true}", "opcode": 1,
+                   "truncated": False}]
+
+        def handler(msg):
+            method, params = msg["method"], msg["params"]
+            if method == "Lumen.sendWebSocketFrame":
+                return [reply(msg, {"id": "4242.17", "url": "wss://x/chat", "binary": False,
+                                    "bytes": len(params["text"]), "sentAt": 1000})]
+            if method == "Lumen.getRequest":
+                return [reply(msg, {"id": params["requestId"], "frames": frames})]
+            if method == "Lumen.closeWebSocket":
+                return [reply(msg, {"error": "no open WebSocket"})]
+            return [reply(msg, {})]  # an agent without these methods acks them with {}
+
+        server, client = self.connect(handler)
+        parse = lumen.build_parser().parse_args
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            lumen.cmd_ws(client, parse(["ws", "send", "--url", "chat", '{"action":"test"}',
+                                        "--wait", "0.01"]))
+        lines = out.getvalue().splitlines()
+        self.assertEqual("sent 17-byte text frame to 4242.17 wss://x/chat", lines[0])
+        self.assertEqual(["send", "recv"], [l.split()[1] for l in lines[1:]])  # not "before"
+        sent = [m["params"] for m in server.received if isinstance(m, dict)]
+        self.assertEqual({"urlContains": "chat", "text": '{"action":"test"}'}, sent[0])
+        with self.assertRaisesRegex(lumen.LumenError, "no open WebSocket"):
+            lumen.cmd_ws(client, parse(["ws", "close", "--id", "4242.17"]))
+        with self.assertRaisesRegex(lumen.LumenError, "cannot list open WebSockets;"):
+            lumen.cmd_ws(client, parse(["ws"]))
+        client.ws.close()
+
+    def test_ws_push_reports_what_the_app_did_and_encodes_socket_io_events(self):
+        frames = [{"time": 1900, "dir": "recv", "payload": "before", "opcode": 1, "truncated": False},
+                  {"time": 2000, "dir": "recv", "payload": "{\"type\":\"notice\"}", "opcode": 1,
+                   "truncated": False, "pushed": True},
+                  {"time": 2050, "dir": "send", "payload": "{\"ack\":1}", "opcode": 1,
+                   "truncated": False}]
+
+        def handler(msg):
+            method, params = msg["method"], msg["params"]
+            if method == "Lumen.pushWebSocketFrame":
+                if params["text"] == "{oops":
+                    return [reply(msg, {"error": "the app's listener threw org.json.JSONException: x",
+                                        "appException": "org.json.JSONException: x"})]
+                return [reply(msg, {"id": "4242.17", "url": "wss://x/chat", "binary": False,
+                                    "bytes": len(params["text"]), "pushedAt": 2000,
+                                    "delivery": "delivered"})]
+            if method == "Lumen.getRequest":
+                return [reply(msg, {"id": params["requestId"], "frames": frames})]
+            return [reply(msg, {})]
+
+        server, client = self.connect(handler)
+        parse = lumen.build_parser().parse_args
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            lumen.cmd_ws(client, parse(["ws", "push", "--url", "chat", '{"type":"notice"}',
+                                        "--wait", "0.01"]))
+            lumen.cmd_ws(client, parse(["ws", "push", "--event", "chat message", '{"text":"hi"}', "2"]))
+        lines = out.getvalue().splitlines()
+        self.assertEqual("pushed 17-byte text frame to the app on 4242.17 wss://x/chat", lines[0])
+        self.assertEqual(["recv [pushed]", "send"], [" ".join(l.split()[1:-1]) for l in lines[1:3]])
+        self.assertEqual('frame: 42["chat message",{"text":"hi"},2]', lines[-1])
+        sent = [m["params"] for m in server.received if isinstance(m, dict)]
+        self.assertEqual({"urlContains": "chat", "text": '{"type":"notice"}'}, sent[0])
+        self.assertEqual({"text": '42["chat message",{"text":"hi"},2]', "socketIo": True}, sent[-1])
+        with self.assertRaisesRegex(lumen.LumenError, "the app's listener threw org.json.JSONException"):
+            lumen.cmd_ws(client, parse(["ws", "push", "{oops"]))
+        with self.assertRaisesRegex(lumen.LumenError, "give one PAYLOAD"):
+            lumen.cmd_ws(client, parse(["ws", "push", "a", "b"]))
+        with self.assertRaisesRegex(lumen.LumenError, "JSON values"):
+            lumen.cmd_ws(client, parse(["ws", "push", "--event", "chat", "not json"]))
+        with self.assertRaisesRegex(lumen.LumenError, "'connect' is reserved"):
+            lumen.cmd_ws(client, parse(["ws", "send", "--event", "connect"]))
+        client.ws.close()
+
     def test_kv_writes_report_storage_errors_from_new_and_old_agents(self):
         def event(method, params):
             return server_frame(0x1, json.dumps({"method": method, "params": params}).encode())
@@ -238,6 +317,27 @@ class CdpClientTest(unittest.TestCase):
             lumen.cmd_kv(client, parse(["kv", "set", "fine", "1"]))
         self.assertEqual("ok", out.getvalue().strip())
         client.ws.close()
+
+    def test_ws_push_on_an_old_agent_explains_itself(self):
+        server, client = self.connect(lambda msg: [reply(msg, {})])
+        parse = lumen.build_parser().parse_args
+        with self.assertRaisesRegex(lumen.LumenError, "cannot push WebSocket frames;"):
+            lumen.cmd_ws(client, parse(["ws", "push", "hi"]))
+        with self.assertRaisesRegex(lumen.LumenError, "cannot send WebSocket frames;"):
+            lumen.cmd_ws(client, parse(["ws", "send", "hi"]))
+        with self.assertRaisesRegex(lumen.LumenError, "cannot close WebSockets;"):
+            lumen.cmd_ws(client, parse(["ws", "close", "--id", "1.2"]))
+        client.ws.close()
+
+    def test_socket_io_event_arguments_must_be_json(self):
+        self.assertEqual('42["score",1.5,{"a":[null]},"NaN"]',
+                         lumen.socket_io_event("score", ["1.5", '{"a": [null]}', '"NaN"']))
+        # Python's json reads these, but they are not JSON: the app's parser would reject the frame.
+        for arg in ("NaN", "-Infinity", '{"a": NaN}', "[1, Infinity]", "1e999"):
+            with self.assertRaises(lumen.LumenError) as raised:
+                lumen.socket_io_event("score", ["1", arg])
+            self.assertTrue(str(raised.exception).endswith("no NaN or Infinity; got " + arg),
+                            str(raised.exception))
 
     def test_error_reply_raises(self):
         def handler(msg):
@@ -285,7 +385,12 @@ class HelpersTest(unittest.TestCase):
                      ["har", "--no-bodies"], ["cdp", "Page.enable", "{}"], ["sessions"],
                      ["net", "--session", "session-1-2"], ["req", "1.2", "--session", "1-2"],
                      ["body", "1.2", "--session", "1-2", "-o", "x"],
-                     ["har", "--session", "session-1-2"]):
+                     ["har", "--session", "session-1-2"], ["ws"], ["ws", "list"],
+                     ["ws", "send", "hello"], ["ws", "send", "--id", "1.2", "--wait", "2", "{}"],
+                     ["ws", "send", "--url", "chat", "--base64", "AQID"],
+                     ["ws", "close", "--url", "chat", "--code", "4000", "--reason", "bye"],
+                     ["ws", "push", "hi"], ["ws", "push", "--url", "chat", "--wait", "1", "{}"],
+                     ["ws", "push", "--event", "chat", "{}", "2"], ["ws", "send", "--event", "refresh"]):
             parser.parse_args(argv)
 
 

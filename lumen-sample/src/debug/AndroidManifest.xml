@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Cleartext to localhost only, for a local Socket.IO server (see network_security_config). -->
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+
+</manifest>

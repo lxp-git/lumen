@@ -32,8 +32,8 @@ class Page : ChromeDevtoolsDomain {
       null,
     )
     // The Console's execution context, shaped like V8's. Chrome parses `origin` as a URL and
-    // drops the context when it is missing, and then Console input is never evaluated.
-    // auxData ties it to the lumen:// frame as that frame's default context.
+    // drops the context when it is missing, and then Console input is never evaluated (no
+    // ws commands). auxData ties it to the lumen:// frame as that frame's default context.
     val context = JSONObject()
       .put("id", CONTEXT_ID)
       .put("origin", selfUrl())

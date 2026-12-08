@@ -8,11 +8,13 @@
 package dev.lumen.inspector.protocol.module;
 
 import dev.lumen.common.LogUtil;
+import dev.lumen.inspector.console.WsConsole;
 import dev.lumen.inspector.helper.ObjectIdMapper;
 import dev.lumen.inspector.jsonrpc.DisconnectReceiver;
 import dev.lumen.inspector.jsonrpc.JsonRpcException;
 import dev.lumen.inspector.jsonrpc.JsonRpcPeer;
 import dev.lumen.inspector.jsonrpc.JsonRpcResult;
+import dev.lumen.inspector.jsonrpc.RawJsonResult;
 import dev.lumen.inspector.jsonrpc.protocol.JsonRpcError;
 import dev.lumen.inspector.protocol.ChromeDevtoolsDomain;
 import dev.lumen.inspector.protocol.ChromeDevtoolsMethod;
@@ -42,9 +44,10 @@ public class Runtime implements ChromeDevtoolsDomain {
   private static final Map<JsonRpcPeer, Session> sSessions =
       Collections.synchronizedMap(new HashMap<JsonRpcPeer, Session>());
 
-  /** Console input is answered with this; Lumen inspects an Android process, not a JS VM. */
+  /** Console input that is not a ws command; Lumen inspects an Android process, not a JS VM. */
   private static final String CONSOLE_EVAL_UNSUPPORTED =
-      "Lumen does not evaluate expressions. Console shows the app's logcat.";
+      "Lumen does not evaluate JavaScript. Console shows the app's logcat, and pushes or sends "
+          + "WebSocket frames with ws commands: ws.help()";
 
   public static int mapObject(JsonRpcPeer peer, Object object) {
     return getSession(peer).getObjects().putObject(object);
@@ -218,14 +221,28 @@ public class Runtime implements ChromeDevtoolsDomain {
       return result;
     }
 
-    public EvaluateResponse evaluate(JSONObject params) {
+    public JsonRpcResult evaluate(JSONObject params) {
       try {
-        EvaluateRequest request = mObjectMapper.convertValue(params, EvaluateRequest.class);
-        if (request != null && "console".equals(request.objectGroup)) {
+        if (params == null) {
+          return buildUndefinedResponse();
+        }
+        String group = params.optString("objectGroup", "");
+        boolean throwOnSideEffect = params.optBoolean("throwOnSideEffect", false);
+        // ws commands; WsConsole decides which of Chrome's evaluations may send (only Enter).
+        String reply = WsConsole.evaluate(params.optString("expression", ""), group, throwOnSideEffect);
+        if (reply != null) {
+          return buildNormalResponse(reply);
+        }
+        // A preview while typing (unfinished ws input, or not a ws command): Chrome shows
+        // nothing for this, where undefined would show the word on every keystroke.
+        if (throwOnSideEffect) {
+          return new RawJsonResult(WsConsole.previewRefusal());
+        }
+        if ("console".equals(group)) {
           return buildNormalResponse(CONSOLE_EVAL_UNSUPPORTED);
         }
-        // Autocomplete / Elements / Sensors probe the page as JS. We are not a
-        // browser; returning undefined keeps the error badge clean.
+        // Elements / Sensors probe the page as JS. We are not a browser; returning
+        // undefined keeps the error badge clean.
         return buildUndefinedResponse();
       } catch (Throwable t) {
         return buildUndefinedResponse();
@@ -445,14 +462,6 @@ public class Runtime implements ChromeDevtoolsDomain {
   private static class GetPropertiesResponse implements JsonRpcResult {
     @JsonProperty(required = true)
     public List<PropertyDescriptor> result;
-  }
-
-  private static class EvaluateRequest implements JsonRpcResult {
-    @JsonProperty(required = true)
-    public String objectGroup;
-
-    @JsonProperty(required = true)
-    public String expression;
   }
 
   private static class EvaluateResponse implements JsonRpcResult {

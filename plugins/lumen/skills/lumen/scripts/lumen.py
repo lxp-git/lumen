@@ -4,7 +4,8 @@
 Lumen serves the Chrome DevTools Protocol (CDP) inside the app. This tool reaches it
 over adb, so there is no Chrome window involved: it reads captured network traffic and
 logcat, edits SharedPreferences / DataStore / MMKV, queries SQLite, dumps the View tree,
-and manages mock rules. Python 3.8+ standard library only.
+manages mock rules, and pushes frames into the app's open WebSockets as if the server had
+sent them (or sends them as the app). Python 3.8+ standard library only.
 
     lumen.py targets                      # Lumen processes on the device
     lumen.py net --url api/ --failed      # captured HTTP / WebSocket exchanges
@@ -15,6 +16,9 @@ and manages mock rules. Python 3.8+ standard library only.
     lumen.py db list | db sql app.db "SELECT * FROM users LIMIT 5"
     lumen.py ui --grep Button             # View hierarchy (apps on Lumen <= 0.3.0)
     lumen.py mock add --url-contains /v1/me --status 500 --body '{"error":"boom"}'
+    lumen.py ws push --url chat '{"type":"notice"}' --wait 2   # the app receives it, as from the server
+    lumen.py ws push --event "chat message" '{"text":"hi"}'    # a Socket.IO event, as from the server
+    lumen.py ws send --url chat '{"action":"test"}' --wait 2   # the app sends it to the server
 
 Environment: ANDROID_SERIAL (device), LUMEN_PACKAGE (target app), ADB (adb binary).
 Add --json to any command for machine-readable output.
@@ -418,9 +422,15 @@ def cmd_req(cdp, args):
             more = " (truncated)" if d["responseBodyTruncated"] else ""
             print("\n< response body [%s]%s\n%s" % (label, more, d["responseBody"]))
         for f in d.get("frames", []):
-            print("%s %s %s" % (fmt_time(f["time"]), f["dir"], f["payload"]))
+            print(frame_line(f))
 
     emit(args, r, human)
+
+
+def frame_line(f):
+    """`12:00:01.234 recv {...}`; frames pushed from DevTools read `recv [pushed]`."""
+    return "%s %s%s %s" % (fmt_time(f["time"]), f["dir"], " [pushed]" if f.get("pushed") else "",
+                           f["payload"])
 
 
 def cmd_body(cdp, args):
@@ -529,6 +539,115 @@ def cmd_mock(cdp, args):
     else:  # record
         result = cdp.call("Lumen.setMockRecording", {"enabled": args.state == "on"})
     emit(args, result, lambda d: print(d.get("value")))
+
+
+def ws_result(result, key, what):
+    """Raise the agent's error, or explain an agent too old to know the method ({} ack).
+
+    what: the command in words, e.g. "close WebSockets".
+    """
+    if result.get("error"):
+        raise LumenError(result["error"])
+    if key not in result:
+        raise LumenError("this app's Lumen cannot %s; releases after 0.3.0 can" % what)
+    return result
+
+
+SOCKET_IO_RESERVED = ("connect", "connect_error", "disconnect", "disconnecting", "newListener",
+                      "removeListener")
+
+
+def socket_io_event(name, payloads):
+    """A Socket.IO EVENT packet in an Engine.IO message: 42["name",arg,...], args as JSON."""
+    if name in SOCKET_IO_RESERVED:
+        raise LumenError("'%s' is reserved: Socket.IO clients and servers cannot emit it" % name)
+    args = []
+    for p in payloads:
+        try:
+            value = json.loads(p)
+        except ValueError:
+            raise LumenError("--event arguments are JSON values, e.g. '{\"text\":\"hi\"}', "
+                             "'\"a string\"' or 3; got %s" % p)
+        try:
+            # json.loads reads NaN, Infinity and 1e999 into floats that JSON cannot hold.
+            json.dumps(value, allow_nan=False)
+        except ValueError:
+            raise LumenError("--event arguments are JSON values, and JSON has no NaN or Infinity; got %s" % p)
+        args.append(value)
+    return "42" + json.dumps([name] + args, separators=(",", ":"), ensure_ascii=False)
+
+
+def ws_pick(args):
+    params = {}
+    if args.id:
+        params["requestId"] = args.id
+    if args.url:
+        params["urlContains"] = args.url
+    return params
+
+
+def cmd_ws(cdp, args):
+    if args.ws_cmd in (None, "list"):
+        result = ws_result(cdp.call("Lumen.listWebSockets"), "sockets", "list open WebSockets")
+
+        def human(d):
+            if not d["sockets"]:
+                print("no open WebSocket (closed ones and Socket.IO polling sessions cannot push or send)")
+            for s in d["sockets"]:
+                print("%-14s frames=%-6d %s" % (s["id"], s["frameCount"], s["url"]))
+
+        emit(args, result, human)
+        return
+    if args.ws_cmd == "close":
+        params = ws_pick(args)
+        params["code"] = args.code
+        if args.reason:
+            params["reason"] = args.reason
+        result = ws_result(cdp.call("Lumen.closeWebSocket", params), "id", "close WebSockets")
+        emit(args, result, lambda d: print("closing %s %s with %d" % (d["id"], d["url"], d["code"])))
+        return
+    push = args.ws_cmd == "push"
+    params = ws_pick(args)
+    if args.event is not None:
+        if args.base64:
+            raise LumenError("--event frames are text; drop --base64")
+        params["text"] = socket_io_event(args.event, args.payload)
+        params["socketIo"] = True
+    elif len(args.payload) != 1:
+        raise LumenError("give one PAYLOAD, quoted (several only with --event)")
+    else:
+        params["base64" if args.base64 else "text"] = args.payload[0]
+    method = "Lumen.pushWebSocketFrame" if push else "Lumen.sendWebSocketFrame"
+    result = ws_result(cdp.call(method, params), "id",
+                       "push WebSocket frames" if push else "send WebSocket frames")
+    if args.event is not None:
+        result["frame"] = params["text"]
+    if args.wait > 0:
+        time.sleep(args.wait)
+        frames = cdp.call("Lumen.getRequest", {"requestId": result["id"], "maxBodyChars": 0,
+                                               "maxFrames": 500}).get("frames", [])
+        # Device clock on both sides: the frame Lumen pushed or sent, then what followed.
+        since = result["pushedAt" if push else "sentAt"]
+        result["frames"] = [f for f in frames if f["time"] >= since]
+
+    def human(d):
+        kind = "binary" if d["binary"] else "text"
+        if push:
+            late = "" if d["delivery"] == "delivered" else "; its listener had not returned after 3s"
+            print("pushed %d-byte %s frame to the app on %s %s%s" % (d["bytes"], kind, d["id"], d["url"], late))
+        else:
+            print("sent %d-byte %s frame to %s %s" % (d["bytes"], kind, d["id"], d["url"]))
+        if "frame" in d:
+            print("frame: %s" % d["frame"])
+        if "frames" in d:
+            for f in d["frames"]:
+                print(frame_line(f))
+            if push and not any(f["dir"] == "send" for f in d["frames"]):
+                print("(the app sent nothing within %gs; for what it logged: logs --since 1m)" % args.wait)
+            elif not push and not any(f["dir"] == "recv" and not f.get("pushed") for f in d["frames"]):
+                print("(nothing received within %gs)" % args.wait)
+
+    emit(args, result, human)
 
 
 def kv_items(cdp):
@@ -749,6 +868,30 @@ def build_parser():
     rec = ms.add_parser("record", help="persist DevTools overrides as offline rules")
     rec.add_argument("state", choices=["on", "off"])
 
+    s = sub.add_parser("ws", help="push frames into the app's open WebSockets as if the server sent "
+                                  "them, or send them as the app (default: list the sockets)")
+    wss = s.add_subparsers(dest="ws_cmd")
+    wss.add_parser("list", help="open WebSockets, oldest first")
+    for name, help_text in (("push", "the app receives one frame as if the server sent it; "
+                                     "the server never sees it"),
+                            ("send", "send one frame to the server as if the app had"),
+                            ("close", "close a socket from the app's side")):
+        w = wss.add_parser(name, help=help_text)
+        w.add_argument("--id", help="socket request id (from `ws list` or `net`)")
+        w.add_argument("--url", help="URL substring picking the socket")
+        if name in ("push", "send"):
+            w.add_argument("payload", nargs="*",
+                           help="frame text, or base64 with --base64; with --event, the event's "
+                                "arguments as JSON values")
+            w.add_argument("--base64", action="store_true", help="a binary frame")
+            w.add_argument("--event", metavar="NAME",
+                           help='a Socket.IO event: 42["NAME",args...] on the Socket.IO connection')
+            w.add_argument("--wait", type=float, default=0,
+                           help="then wait N seconds and print the socket's frames since")
+        else:
+            w.add_argument("--code", type=int, default=1000)
+            w.add_argument("--reason")
+
     s = sub.add_parser("kv", help="SharedPreferences / DataStore / MMKV")
     ks = s.add_subparsers(dest="kv_cmd", required=True)
     kl = ks.add_parser("list")
@@ -789,7 +932,8 @@ def build_parser():
 COMMANDS = {
     "status": cmd_status, "net": cmd_net, "req": cmd_req, "body": cmd_body, "logs": cmd_logs,
     "sessions": cmd_sessions,
-    "mock": cmd_mock, "kv": cmd_kv, "db": cmd_db, "ui": cmd_ui, "har": cmd_har, "cdp": cmd_cdp,
+    "mock": cmd_mock, "ws": cmd_ws, "kv": cmd_kv, "db": cmd_db, "ui": cmd_ui, "har": cmd_har,
+    "cdp": cmd_cdp,
 }
 
 

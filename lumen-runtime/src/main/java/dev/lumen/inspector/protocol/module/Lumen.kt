@@ -1,8 +1,10 @@
 package dev.lumen.inspector.protocol.module
 
+import dev.lumen.inspector.console.Base64Codec
 import dev.lumen.inspector.jsonrpc.JsonRpcPeer
 import dev.lumen.inspector.jsonrpc.JsonRpcResult
 import dev.lumen.inspector.jsonrpc.RawJsonResult
+import dev.lumen.inspector.network.LiveWebSockets
 import dev.lumen.inspector.protocol.ChromeDevtoolsDomain
 import dev.lumen.inspector.protocol.ChromeDevtoolsMethod
 import dev.lumen.json.annotation.JsonProperty
@@ -238,7 +240,8 @@ class Lumen(
             .put("dir", if (f.outgoing) "send" else "recv")
             .put("opcode", f.opcode)
             .put("payload", f.payload)
-            .put("truncated", f.truncated),
+            .put("truncated", f.truncated)
+            .apply { if (f.pushed) put("pushed", true) },
         )
       }
       out.put("frames", frames)
@@ -266,6 +269,121 @@ class Lumen(
     }
     return RawJsonResult(JSONObject().put("logs", logs))
   }
+
+  // ── Live WebSockets ───────────────────────────────────────────────────────
+  // Either side of the app's open sockets. A pushed frame goes to the app's own listener as
+  // if the server had sent it; a sent frame goes out on the app's socket as if the app had
+  // sent it. Both are captured like real frames. The Console's `ws.push(…)` / `ws.send(…)`
+  // do the same for people (WsConsole).
+
+  /** The app's open OkHttp WebSockets, oldest first. Socket.IO polling sessions cannot push or send. */
+  @ChromeDevtoolsMethod
+  fun listWebSockets(peer: JsonRpcPeer, params: JSONObject?): JsonRpcResult {
+    val sockets = JSONArray()
+    for (s in LiveWebSockets.list()) {
+      val record = store.network.get(s.requestId)
+      sockets.put(
+        JSONObject()
+          .put("id", s.requestId)
+          .put("url", s.url)
+          .put("startedAt", record?.startedAtMs ?: JSONObject.NULL)
+          .put("frameCount", record?.wsFrameCount ?: 0),
+      )
+    }
+    return RawJsonResult(JSONObject().put("sockets", sockets))
+  }
+
+  /**
+   * Makes the app receive one frame as if the server had sent it: the app's listener gets it
+   * in `onMessage`, Network shows it as received, and the server never sees it. `text`, or
+   * `base64` for a binary frame; the socket is picked as for [sendWebSocketFrame]. Replies
+   * with the socket, `pushedAt` (epoch millis) and `delivery`: `delivered`, or `running` when
+   * the app's listener had not returned within 3 s. Or `error`, plus `appException` when the
+   * app's listener threw (the socket then fails, as OkHttp fails it for a real frame).
+   */
+  @ChromeDevtoolsMethod
+  fun pushWebSocketFrame(peer: JsonRpcPeer, params: JSONObject?): JsonRpcResult {
+    val text = params?.stringOrNull("text")
+    val base64 = params?.stringOrNull("base64")
+    if ((text == null) == (base64 == null)) return failure("pass exactly one of text and base64")
+    val bytes = base64?.let { Base64Codec.decode(it) ?: return failure("base64 is not valid") }
+    val pick = pickSocket(params)
+    val socket = pick.socket ?: return failure(pick.error)
+    val pushedAt = System.currentTimeMillis()
+    val delivery = if (bytes != null) socket.pushBinary(bytes) else socket.pushText(text!!)
+    delivery.problem(socket.requestId)?.let { problem ->
+      val out = JSONObject().put("error", problem)
+      delivery.error?.let { out.put("appException", it.toString()) }
+      return RawJsonResult(out)
+    }
+    return RawJsonResult(
+      socketJson(socket)
+        .put("binary", bytes != null)
+        .put("bytes", bytes?.size ?: text!!.toByteArray(Charsets.UTF_8).size)
+        .put("pushedAt", pushedAt)
+        .put(
+          "delivery",
+          if (delivery.state == LiveWebSockets.Delivery.State.DELIVERED) "delivered" else "running",
+        ),
+    )
+  }
+
+  /**
+   * Sends one frame on an open socket as if the app had: `text`, or `base64` for a binary
+   * frame. `requestId` or `urlContains` picks the socket; with neither, the only open one.
+   * `socketIo: true` picks among Socket.IO connections only (for `42[…]` event packets).
+   * Replies with the socket and `sentAt` (epoch millis), or `error`.
+   */
+  @ChromeDevtoolsMethod
+  fun sendWebSocketFrame(peer: JsonRpcPeer, params: JSONObject?): JsonRpcResult {
+    val text = params?.stringOrNull("text")
+    val base64 = params?.stringOrNull("base64")
+    if ((text == null) == (base64 == null)) return failure("pass exactly one of text and base64")
+    val bytes = base64?.let { Base64Codec.decode(it) ?: return failure("base64 is not valid") }
+    val pick = pickSocket(params)
+    val socket = pick.socket ?: return failure(pick.error)
+    val sentAt = System.currentTimeMillis()
+    val sent = if (bytes != null) socket.sendBinary(bytes) else socket.sendText(text!!)
+    if (!sent) return failure("OkHttp refused the frame: ${socket.requestId} is closing or its send queue is full")
+    return RawJsonResult(
+      socketJson(socket)
+        .put("binary", bytes != null)
+        .put("bytes", bytes?.size ?: text!!.toByteArray(Charsets.UTF_8).size)
+        .put("sentAt", sentAt),
+    )
+  }
+
+  /** Closes an open socket from the app's side (`code` 1000 unless given, optional `reason`). */
+  @ChromeDevtoolsMethod
+  fun closeWebSocket(peer: JsonRpcPeer, params: JSONObject?): JsonRpcResult {
+    val pick = pickSocket(params)
+    val socket = pick.socket ?: return failure(pick.error)
+    val code = params?.optInt("code", 1000) ?: 1000
+    val closing = try {
+      socket.close(code, params?.stringOrNull("reason")?.takeIf { it.isNotEmpty() })
+    } catch (e: IllegalArgumentException) {
+      return failure(e.message)
+    }
+    if (!closing) return failure("${socket.requestId} is already closing")
+    LiveWebSockets.unregister(socket.requestId)
+    return RawJsonResult(socketJson(socket).put("code", code))
+  }
+
+  private fun pickSocket(params: JSONObject?): LiveWebSockets.Pick = LiveWebSockets.pick(
+    requestId = params?.stringOrNull("requestId")?.takeIf { it.isNotEmpty() },
+    urlContains = params?.stringOrNull("urlContains")?.takeIf { it.isNotEmpty() },
+    record = store.network::get,
+    socketIo = params?.optBoolean("socketIo", false) ?: false,
+  )
+
+  private fun socketJson(socket: LiveWebSockets.Socket): JSONObject =
+    JSONObject().put("id", socket.requestId).put("url", socket.url)
+
+  private fun failure(message: String?): JsonRpcResult =
+    RawJsonResult(JSONObject().put("error", message ?: "failed"))
+
+  /** Null when absent or JSON null; an empty string stays (an empty frame is a frame). */
+  private fun JSONObject.stringOrNull(name: String): String? = if (isNull(name)) null else optString(name)
 
   private fun summary(r: NetworkRecord): JSONObject = JSONObject()
     .put("id", r.requestId)

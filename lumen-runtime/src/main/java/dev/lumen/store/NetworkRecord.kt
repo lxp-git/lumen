@@ -58,6 +58,8 @@ data class WsFrame(
   val payload: String,
   val binary: Boolean,
   val truncated: Boolean,
+  /** Pushed from DevTools (`ws.push`): the app received it, the server never sent it. */
+  val pushed: Boolean = false,
 )
 
 data class NetworkSessionInfo(

@@ -1,6 +1,6 @@
 ---
 name: lumen
-description: Debug a running Android debug build through Lumen over adb — list and read captured OkHttp / Retrofit / WebSocket / Socket.IO traffic, search logcat history, read and edit SharedPreferences / DataStore / MMKV, query SQLite / Room, dump the View hierarchy, and serve mock responses, all without opening Chrome. Also adds Lumen to an Android Gradle project. Use when investigating API calls, response bodies, app logs, local storage or UI state on a device or emulator, or when asked to set up Lumen.
+description: Debug a running Android debug build through Lumen over adb — list and read captured OkHttp / Retrofit / WebSocket / Socket.IO traffic, push frames into the app's open WebSockets as if the server sent them (or send them as the app), search logcat history, read and edit SharedPreferences / DataStore / MMKV, query SQLite / Room, dump the View hierarchy, and serve mock responses, all without opening Chrome. Also adds Lumen to an Android Gradle project. Use when investigating API calls, response bodies, app logs, local storage or UI state on a device or emulator, when simulating messages a WebSocket or Socket.IO server sends the app, or when asked to set up Lumen.
 allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/lumen.py *)
 ---
 
@@ -53,6 +53,7 @@ Each line is `serial  process  @socket`. If nothing is listed:
 | SQLite / Room | `db list`, `db tables DB`, `db sql DB "SELECT …"` |
 | View hierarchy | `ui [--grep S] [--depth N]` |
 | Mock rules | `mock list`, `mock add …`, `mock rm ID`, `mock clear [--source runtime]` |
+| Open WebSockets / play the server | `ws list`, `ws push [--id ID \| --url S] [--base64 \| --event NAME] [--wait SEC] PAYLOAD…`, `ws send` (same options), `ws close [--id ID \| --url S] [--code N]` |
 | Export traffic | `har [-o file] [--no-bodies] [--session ID]` |
 | Anything else in CDP | `cdp Domain.method '{"json":"params"}' [--events SECONDS]` |
 
@@ -124,12 +125,36 @@ says so. It never covered Jetpack Compose content (one `ComposeView`).
 **Long-lived connections**: `req <id>` on a WebSocket row lists its frames (`send` / `recv`);
 Socket.IO sessions, including the polling transport, appear as one WebSocket row each.
 
+**Simulate the server on a WebSocket**
+
+```bash
+lumen.py ws list                                          # open sockets: id, frames, URL
+lumen.py ws push --url chat '{"type":"notice"}' --wait 2  # the app receives it; prints what it sent next
+lumen.py ws push --event "chat message" '{"text":"hi"}'   # Socket.IO event 42["chat message",{...}]
+lumen.py ws push --id 4242.17 --base64 AQID               # binary frame
+lumen.py ws send --url chat '{"action":"test"}' --wait 2  # the app sends it; prints the replies
+lumen.py ws close --id 4242.17 --code 4000                # e.g. to test reconnects
+```
+
+`ws push` delivers the frame to the app's own OkHttp listener as if the server had sent it;
+the server never sees it. Then check what the app did with `logs --since 1m`, and what it sent
+back in the `--wait` output. If the app's listener throws, `ws push` fails with the app's
+exception: as with that frame from the server, the socket failed and the app got `onFailure`.
+`ws send` goes the other way, out on the app's socket to the real server. `--id` / `--url` pick
+the socket and can be left out when only one is open. `--event NAME` builds a Socket.IO event
+from JSON arguments (default namespace; push raw `'42/admin,[…]'` for others) and picks the
+Socket.IO connection. Polling sessions cannot push or send. People do the same in Chrome's
+Console: `ws.push('…')`, `ws('chat').push({k: 1})`, `ws.pushEvent('name', {…})`,
+`ws.send('…')`, `ws.list()`, `ws.close()`.
+
 ## Rules
 
 - Lumen only exists in debuggable variants. Never suggest it for release builds or add the
   runtime libraries as plain dependencies; the Gradle plugin handles variants.
-- Mutating commands (`kv set/rm`, `db sql` with writes, `mock add`) change the user's app
-  state. Say what you changed, and undo runtime mocks with `mock clear --source runtime`.
+- Mutating commands (`kv set/rm`, `db sql` with writes, `mock add`, `ws push/send/close`)
+  change the user's app state: a pushed frame is handled by the app as real, and `ws send`
+  also reaches the real server. Say what you changed, pushed or sent, and undo runtime mocks
+  with `mock clear --source runtime`.
 - `net` lists what memory holds of the current launch (the newest 1000 exchanges, plus
   unfinished ones). Everything else stays on disk for `retentionDays` (default 7, 512 MB
   cap): `net --session` covers a whole launch, and `req <id>` finds any exchange. Across restarts, WebSocket frame

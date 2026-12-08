@@ -67,7 +67,7 @@ class MainActivity : AppCompatActivity() {
       binding.console.text = getString(R.string.unknown_scenario, name)
       return
     }
-    viewModel.run(scenario)
+    viewModel.run(scenario, intent.getStringExtra(EXTRA_SOCKET_IO))
   }
 
   companion object {
@@ -78,5 +78,12 @@ class MainActivity : AppCompatActivity() {
 
     /** `--ei count <n>` with `fetch`: n GETs one after another, e.g. to fill the network history. */
     const val EXTRA_COUNT = "count"
+
+    /**
+     * `--es socket_io <url>` with `websocket_open`: its Socket.IO server, e.g. a local one at
+     * `http://127.0.0.1:3000` through `adb reverse tcp:3000 tcp:3000` (debug builds allow
+     * cleartext to localhost), to see what the app sends.
+     */
+    const val EXTRA_SOCKET_IO = "socket_io"
   }
 }

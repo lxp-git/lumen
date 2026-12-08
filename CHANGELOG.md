@@ -69,6 +69,12 @@
   `lumen { networkReplayLimit = N }` caps it.
 - `scripts/publish-local.sh` for testing unreleased builds in other projects.
 - New `lumen-sample` covering every feature, drivable over adb; `examples/pokedex`.
+- Play the server on the app's open OkHttp WebSockets: `ws.push('…')` in Console makes the
+  app receive a frame as if the server had sent it (through the app's own listener; the
+  server never sees it), and `ws.send('…')` sends one as the app. Also objects as JSON,
+  binary, Socket.IO events (`ws.pushEvent('name', …)`, `ws.sendEvent`), `ws('id or URL
+  part')` and `ws.close()`; `Lumen.listWebSockets` / `pushWebSocketFrame` /
+  `sendWebSocketFrame` / `closeWebSocket`; `lumen.py ws push` / `send` / `close`.
 
 **Removed**
 - Stetho leftovers: dumpapp, the `Lumen.initialize*` builder API, the database driver plugin

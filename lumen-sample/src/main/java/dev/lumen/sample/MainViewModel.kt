@@ -22,12 +22,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
   private val _running = MutableStateFlow<Set<Scenario>>(emptySet())
   val running: StateFlow<Set<Scenario>> = _running.asStateFlow()
 
-  fun run(scenario: Scenario) {
+  fun run(scenario: Scenario, socketIoUrl: String? = null) {
     if (scenario in _running.value) return
     _running.update { it + scenario }
     viewModelScope.launch {
       try {
-        demos.run(scenario, ::print)
+        demos.run(scenario, ::print, socketIoUrl)
         print("✓ ${scenario.title} done")
       } finally {
         _running.update { it - scenario }

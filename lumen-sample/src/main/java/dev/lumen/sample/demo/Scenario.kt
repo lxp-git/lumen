@@ -25,6 +25,11 @@ enum class Scenario(val title: String, val summary: String, val where: String) {
     "Streams chat deltas plus one binary frame to an echo server.",
     "Network → Messages · lumen.py req <id>",
   ),
+  WEBSOCKET_OPEN(
+    "WebSockets — play the server from DevTools",
+    "Keeps a raw echo WebSocket and a Socket.IO connection open for 5 minutes and logs what they receive.",
+    "Console ws('raw').push('{\"type\":\"notice\"}') · ws.pushEvent('chat message', {text: 'hi'}) · lumen.py ws push",
+  ),
   SOCKET_IO(
     "Socket.IO",
     "Connects over the websocket and polling transports and emits events.",
@@ -45,7 +50,11 @@ enum class Scenario(val title: String, val summary: String, val where: String) {
     "Saves PokeAPI results as favourites in sample.db.",
     "lumen.py db sql sample.db \"SELECT * FROM favorites\"",
   ),
-  ALL("Run everything", "Every scenario above, one after another.", "All of the above");
+  ALL(
+    "Run everything",
+    "Every scenario above but the 5-minute socket, one after another.",
+    "All of the above",
+  );
 
   val key: String get() = name.lowercase()
 

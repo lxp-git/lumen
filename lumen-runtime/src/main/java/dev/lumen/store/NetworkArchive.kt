@@ -103,6 +103,7 @@ class NetworkArchive(
     outgoing: Boolean,
     text: String? = null,
     binary: ByteArray? = null,
+    pushed: Boolean = false,
   ) {
     val now = System.currentTimeMillis()
     val mono = android.os.SystemClock.elapsedRealtime()
@@ -117,6 +118,7 @@ class NetworkArchive(
         payload = Base64.encodeToString(raw, Base64.NO_WRAP),
         binary = true,
         truncated = raw.size < binary.size,
+        pushed = pushed,
       )
     } else {
       val src = text ?: ""
@@ -129,6 +131,7 @@ class NetworkArchive(
         payload = clipped,
         binary = false,
         truncated = clipped.length < src.length,
+        pushed = pushed,
       )
     }
     val record = update(requestId, persistMeta = false) {

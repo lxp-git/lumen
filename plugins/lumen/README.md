@@ -2,9 +2,9 @@
 
 Lets Claude Code (or any agent that reads [Agent Skills](https://agentskills.io)) debug an
 Android debug build that has Lumen: list and read captured HTTP / WebSocket / Socket.IO
-traffic, search logcat history, read and edit SharedPreferences / DataStore / MMKV, run SQL
-against SQLite / Room, dump the View tree, and add mock responses. It also knows how to add
-Lumen to a Gradle project.
+traffic, push frames into the app's open WebSockets as if the server sent them (or send them
+as the app), search logcat history, read and edit SharedPreferences / DataStore / MMKV, run
+SQL against SQLite / Room, dump the View tree, and add mock responses. It also knows how to add Lumen to a Gradle project.
 
 Everything goes through [`skills/lumen/scripts/lumen.py`](skills/lumen/scripts/lumen.py), a
 single-file CLI (Python 3.8+, standard library only) that reaches the app's Chrome DevTools
@@ -39,6 +39,9 @@ Ask in plain language; the skill triggers on Android debugging tasks:
 
 - "Why does the login request fail on the emulator?"
 - "Show the last WebSocket messages the chat screen received."
+- "Push a `{"type":"kicked"}` message to the chat WebSocket as if the server sent it, and tell
+  me how the app reacts."
+- "Send `{"action":"test"}` on the chat WebSocket and show me what the server answers."
 - "Set `onboarded` to false in SharedPreferences and tell me what the app logs on launch."
 - "Make `/v1/orders` return a 500 so I can check the error state."
 - "Add Lumen to this project."
