@@ -1,45 +1,58 @@
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'maven-publish'
 
 android {
-    namespace 'dev.lumen'
-    compileSdkVersion rootProject.ext.compileSdkVersion
+    namespace = 'dev.lumen'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
 
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        minSdk = rootProject.ext.minSdkVersion
+        aarMetadata {
+            minCompileSdk = rootProject.ext.appMinCompileSdk
+        }
         consumerProguardFiles 'proguard-consumer.pro'
         buildConfigField 'String', 'LUMEN_VERSION', "\"${rootProject.ext.lumenVersion}\""
     }
 
     buildFeatures {
-        buildConfig true
+        buildConfig = true
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = '17'
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     // Library minSdk is the host app's floor; NewApi regressions must fail the build.
     lint {
-        abortOnError true
+        abortOnError = true
+        targetSdk = rootProject.ext.targetSdkVersion
+    }
+}
+
+kotlin {
+    coreLibrariesVersion = rootProject.ext.kotlinStdlibVersion
+    compilerOptions {
+        languageVersion = rootProject.ext.kotlinApiLevel
+        apiVersion = rootProject.ext.kotlinApiLevel
+        // 2.1 is deprecated in newer compilers; it is the floor on purpose.
+        freeCompilerArgs.add('-Xsuppress-version-warnings')
     }
 }
 
 dependencies {
-    implementation 'com.google.code.findbugs:jsr305:3.0.2'
-    implementation 'androidx.annotation:annotation:1.7.1'
-    implementation 'androidx.appcompat:appcompat:1.6.1'
-    implementation 'androidx.core:core-ktx:1.13.1'
+    // Nullness and concurrency annotations only: compile time, never on apps' runtime classpath.
+    // proguard-consumer.pro tells R8 not to warn about the missing classes.
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+    // Apps get these versions too, so they are Lumen's floor: raise one only when Lumen needs a
+    // newer API. core 1.19 would also force compileSdk 37 and AGP 9.1 on apps.
+    implementation 'androidx.annotation:annotation:1.11.0'
+    implementation 'androidx.appcompat:appcompat:1.7.1'
+    implementation 'androidx.core:core-ktx:1.17.0'
     testImplementation 'junit:junit:4.13.2'
     // Real org.json for JVM unit tests; the android.jar copy is a stub.
-    testImplementation 'org.json:json:20240303'
+    testImplementation 'org.json:json:20260814'
 }
 
 apply from: rootProject.file('gradle/lumen-maven-publish.gradle')

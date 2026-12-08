@@ -1,6 +1,6 @@
 plugins {
-    id 'com.gradle.plugin-publish' version '2.1.1'
-    id 'org.jetbrains.kotlin.jvm' version '2.1.20'
+    id 'com.gradle.plugin-publish' version '2.2.1'
+    id 'org.jetbrains.kotlin.jvm' version '2.4.21'
 }
 
 def parentProps = new Properties()
@@ -29,16 +29,32 @@ java {
     targetCompatibility = JavaVersion.VERSION_17
 }
 
+// The app's Gradle runs this plugin and compiles a build.gradle.kts `lumen { }` block with its
+// own embedded Kotlin (2.0 in Gradle 8.x). Language/API level 2.1 and kotlin-stdlib 2.1.20
+// keep that working with a newer compiler here.
+kotlin {
+    coreLibrariesVersion = '2.1.20'
+}
+
 tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
+        // 2.1 is deprecated in newer compilers; it is the floor on purpose.
+        freeCompilerArgs.add('-Xsuppress-version-warnings')
     }
 }
 
 dependencies {
     compileOnly gradleApi()
+    // The oldest AGP the plugin supports. Compiling against it keeps newer-only APIs out.
     compileOnly 'com.android.tools.build:gradle-api:8.9.1'
-    implementation 'org.ow2.asm:asm-commons:9.7.1'
+    // AGP runs every AsmClassVisitorFactory with its own ASM (9.7 in AGP 8.9, 9.9 in 9.5), so
+    // compile against the oldest one and ship none. A runtime ASM dependency would land on the
+    // app's build classpath and raise AGP's own version; ASM 9.11's new frame limits then break
+    // other plugins' instrumentation (Firebase Perf on AppsFlyer).
+    compileOnly 'org.ow2.asm:asm-commons:9.7'
 }
 
 def generatedVersionDir = layout.buildDirectory.dir('generated/lumen-version')

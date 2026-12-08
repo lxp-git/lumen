@@ -55,11 +55,14 @@ class LumenPlugin : Plugin<Project> {
         return@onVariants
       }
 
-      project.dependencies.add(
-        "${variant.name}Implementation",
-        project.rootProject.findProject(":lumen-okhttp")
-          ?: "${LumenPluginVersion.MAVEN_GROUP}:lumen-okhttp:${LumenPluginVersion.VALUE}",
-      )
+      // Inside this repo the sample uses the local module. A Project object as notation is
+      // deprecated in Gradle 9; project(Map) also works on the Gradle 8 that AGP 8.9 needs.
+      val lumenOkHttp: Any = if (project.rootProject.findProject(":lumen-okhttp") != null) {
+        project.dependencies.project(mapOf("path" to ":lumen-okhttp"))
+      } else {
+        "${LumenPluginVersion.MAVEN_GROUP}:lumen-okhttp:${LumenPluginVersion.VALUE}"
+      }
+      project.dependencies.add("${variant.name}Implementation", lumenOkHttp)
 
       val configTask = project.tasks.register(
         "generate${variant.name.replaceFirstChar { it.uppercase() }}LumenConfig",

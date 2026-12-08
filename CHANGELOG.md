@@ -3,7 +3,13 @@
 ## Unreleased
 
 **Compatibility**
-- minSdk 21 (was 24): apps with minSdk 21–23 could not apply the plugin at all.
+- The plugin no longer declares an ASM dependency, so the app's build classpath keeps AGP's
+  own ASM instead of the version Lumen picked.
+- `lumen-runtime` and `lumen-okhttp` no longer put JSR 305 on apps' runtime classpath; the
+  annotations are compile-only.
+- Debug builds need compileSdk 36 (was 34) and AGP 8.9.1+: Lumen now uses androidx core 1.17
+  and appcompat 1.7.1. Kotlin 2.0+ apps still work; Lumen itself builds with AGP 9.5,
+  compileSdk 37.2 and Kotlin 2.4.
 - `Lumen.listNetworkSessions`: `entryCount` (lines) is now `requestCount`, plus `startedAtMs`.
 - The network body quota (`networkBodyQuotaMb`) now also covers earlier launches' session
   files.

@@ -54,7 +54,8 @@ through OkHttp. Page screencast is not supported. Elements (the View tree) is tu
 UI-thread tree walk could stall large screens, and Compose content only showed up as one
 `ComposeView`.
 
-Works with AGP 8 and 9, OkHttp 4 and 5. minSdk 24 for 0.3.0; the next release accepts 21.
+Works with AGP 8 and 9, OkHttp 4 and 5, and apps with minSdk 24+. Releases after 0.3.0 also
+need AGP 8.9.1+ and compileSdk 36.
 
 ### KV in Application
 

@@ -4,9 +4,10 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.9.1'
-        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.1.20'
-        classpath 'com.vanniktech:gradle-maven-publish-plugin:0.34.0'
+        classpath 'com.android.tools.build:gradle:9.5.1'
+        // AGP 9 compiles Kotlin itself; this only picks a newer compiler than AGP's default.
+        classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
+        classpath 'com.vanniktech:gradle-maven-publish-plugin:0.37.0'
     }
 }
 
@@ -18,10 +19,21 @@ allprojects {
 }
 
 ext {
-    compileSdkVersion = 36
-    targetSdkVersion = 36
-    minSdkVersion = 21
+    // compileSdk 37.2, the newest stable platform. targetSdk only takes major levels.
+    compileSdkVersion = 37
+    compileSdkMinor = 2
+    targetSdkVersion = 37
+    // compileSdk apps need for the AARs: androidx core 1.17's floor. Without it AGP 9 would
+    // write compileSdkVersion there.
+    appMinCompileSdk = 36
+    // The oldest Android Lumen supports, and so the minSdk floor of every app that applies it.
+    minSdkVersion = 24
+    // Oldest OkHttp Lumen supports: lumen-okhttp compiles against it and the sample runs it.
     okhttpVersion = '4.12.0'
+    // Apps compile against the AARs with their own Kotlin. Language/API level 2.1 and
+    // kotlin-stdlib 2.1.20 keep them readable by Kotlin 2.0+ whatever compiler builds them.
+    kotlinApiLevel = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1
+    kotlinStdlibVersion = '2.1.20'
     lumenGroup = LUMEN_GROUP
     lumenMavenGroup = LUMEN_MAVEN_GROUP
     // -Plumen.localVersion=X builds an unsigned local copy under version X

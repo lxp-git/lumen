@@ -6,7 +6,8 @@ Moshi, DataBinding views, AGP 9 with a version catalog. It is a good stand-in fo
 did not write": its `OkHttpClient` is built inside the `core-network` library module, it
 logs through Timber, and it caches everything in Room.
 
-Adding Lumen takes one plugin alias. Nothing in Pokedex's Kotlin code changes.
+Adding Lumen takes one plugin alias, plus raising Pokedex's minSdk from 23 to 24, the oldest
+Android Lumen supports. Nothing in Pokedex's Kotlin code changes.
 
 ```diff
  # gradle/libs.versions.toml
@@ -20,6 +21,12 @@ Adding Lumen takes one plugin alias. Nothing in Pokedex's Kotlin code changes.
    ...
    alias(libs.plugins.hilt.plugin)
 +  alias(libs.plugins.lumen)
+ }
+
+ // settings.gradle.kts
+ android {
+-  minSdk = 23
++  minSdk = 24
  }
 ```
 
@@ -38,8 +45,8 @@ adb shell monkey -p com.skydoves.pokedex -c android.intent.category.LAUNCHER 1
 ```
 
 The default publishes this checkout to `build/maven-repo` first
-([`scripts/publish-local.sh`](../../scripts/publish-local.sh)). `--released` only works with a
-Lumen release after 0.3.0: Pokedex has minSdk 23, and 0.3.0 required 24.
+([`scripts/publish-local.sh`](../../scripts/publish-local.sh)); `--released` uses the version
+pinned in `lumen.patch` from the Gradle Plugin Portal.
 
 `setup.sh` also applies [`upstream-compile-sdk.patch`](upstream-compile-sdk.patch), which has
 nothing to do with Lumen: Pokedex's `main` currently fails its own CI because Glide 5 and

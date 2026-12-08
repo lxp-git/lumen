@@ -1,34 +1,44 @@
 apply plugin: 'com.android.library'
-apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'maven-publish'
 
 android {
-    namespace 'dev.lumen.okhttp'
-    compileSdkVersion rootProject.ext.compileSdkVersion
+    namespace = 'dev.lumen.okhttp'
+    compileSdk = rootProject.ext.compileSdkVersion
+    compileSdkMinor = rootProject.ext.compileSdkMinor
 
     defaultConfig {
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        minSdk = rootProject.ext.minSdkVersion
+        aarMetadata {
+            minCompileSdk = rootProject.ext.appMinCompileSdk
+        }
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = '17'
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
     // Library minSdk is the host app's floor; NewApi regressions must fail the build.
     lint {
-        abortOnError true
+        abortOnError = true
+        targetSdk = rootProject.ext.targetSdkVersion
+    }
+}
+
+kotlin {
+    coreLibrariesVersion = rootProject.ext.kotlinStdlibVersion
+    compilerOptions {
+        languageVersion = rootProject.ext.kotlinApiLevel
+        apiVersion = rootProject.ext.kotlinApiLevel
+        // 2.1 is deprecated in newer compilers; it is the floor on purpose.
+        freeCompilerArgs.add('-Xsuppress-version-warnings')
     }
 }
 
 dependencies {
     api project(':lumen-runtime')
-    implementation 'com.google.code.findbugs:jsr305:3.0.2'
+    // Annotations only; lumen-runtime's consumer rules cover the missing classes for R8.
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
     // Host apps already ship OkHttp. Do not force a version on consumers.
     compileOnly "com.squareup.okhttp3:okhttp:${rootProject.ext.okhttpVersion}"
 }

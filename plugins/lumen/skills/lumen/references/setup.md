@@ -3,9 +3,9 @@
 ## Requirements
 
 - An Android **application** module using the Android Gradle Plugin's new variant API
-  (AGP 8.x and 9.x are known to work), JDK 17+.
+  (AGP 8.x and 9.x are known to work; versions after 0.3.0 need AGP 8.9.1+), JDK 17+.
 - OkHttp 4.x or 5.x for network capture (Retrofit, Coil, Socket.IO-Java and most SDKs ride
-  on it). minSdk 21+ (Lumen 0.3.0 itself needs 24; later versions accept 21).
+  on it). minSdk 24+. Versions after 0.3.0 need compileSdk 36+.
 - A device or emulator reachable with `adb`.
 
 ## Gradle
@@ -126,5 +126,6 @@ adb shell content call --uri content://<applicationId>.lumen-adb --method listLo
 | `kv set` fails | Only existing keys can be edited and the value must parse as the stored type. Proto DataStore is read-only. |
 | DataStore edit seems ignored | The app caches the value in memory; reopen the screen or restart. |
 | Mock not used | Rule order: runtime and recorded rules first, then assets in file order. `lumen.py mock list`; check `method` and the URL form actually requested (`net`). |
-| Manifest merge error about minSdk | Lumen 0.3.0 requires minSdk 24; releases after it accept 21. |
+| Manifest merge error about minSdk | Lumen requires minSdk 24. |
+| `checkDebugAarMetadata` asks for compileSdk 36 or AGP 8.9.1 | Releases after 0.3.0 depend on androidx core 1.17, which needs both. |
 | `Inspect` in Chrome does nothing | Chrome refreshes `chrome://inspect` slowly; wait a few seconds or reconnect USB. |

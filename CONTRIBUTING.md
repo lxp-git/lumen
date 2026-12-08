@@ -4,11 +4,11 @@ Issues and pull requests are welcome at https://github.com/lxp-git/lumen.
 
 ## Build and test
 
-JDK 17, Android SDK (API 36), and a device or emulator for anything user-visible.
+JDK 17+, Android SDK (API 37.2), and a device or emulator for anything user-visible.
 
 ```bash
 ./gradlew :lumen-runtime:testDebugUnitTest      # JVM unit tests
-./gradlew :lumen-runtime:lintDebug              # includes NewApi checks at minSdk 21
+./gradlew :lumen-runtime:lintDebug              # includes NewApi checks at minSdk 24
 ./gradlew :lumen-sample:installDebug
 adb shell am start -n dev.lumen.sample/.MainActivity --es scenario all
 python3 plugins/lumen/skills/lumen/scripts/lumen.py -p dev.lumen.sample net

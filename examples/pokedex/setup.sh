@@ -4,7 +4,7 @@
 #   examples/pokedex/setup.sh              # build against this checkout (scripts/publish-local.sh)
 #   examples/pokedex/setup.sh --released   # released plugin from the Gradle Plugin Portal
 #
-# Pokedex has minSdk 23; Lumen 0.3.0 requires 24, so --released needs a later release.
+# lumen.patch also raises Pokedex's minSdk from 23 to 24, the oldest Android Lumen supports.
 #
 # The checkout lands in examples/pokedex/build/Pokedex (git-ignored); override with
 # POKEDEX_DIR. Re-running resets that checkout to the pinned commit.

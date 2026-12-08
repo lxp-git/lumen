@@ -29,3 +29,13 @@ index 0b4d766..33df2af 100644
  android-application = { id = "com.android.application", version.ref = "agp" }
  android-library = { id = "com.android.library", version.ref = "agp" }
  android-test = { id = "com.android.test", version.ref = "agp" }
+diff --git a/settings.gradle.kts b/settings.gradle.kts
+index f3314cf..4e384bd 100644
+--- a/settings.gradle.kts
++++ b/settings.gradle.kts
+@@ -65,3 +65,4 @@ plugins {
+ android {
+-  minSdk = 23
++  // Lumen supports minSdk 24+; upstream Pokedex uses 23.
++  minSdk = 24
+   compileSdk = 37
