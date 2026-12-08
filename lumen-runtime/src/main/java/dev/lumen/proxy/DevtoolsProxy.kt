@@ -176,6 +176,12 @@ object DevtoolsProxy {
 
       val recorded = CopyOnWriteArrayList<String>()
       val pending = ConcurrentLinkedDeque<ByteArray>()
+      // Held from recording a frame until it is written to a backend or queued in `pending`,
+      // and while a replay is chosen. A replay chosen in between would find a call recorded but
+      // in neither place, replay it, and then send it again from `pending` when a failed write
+      // queues it. Writes under it never stall a reconnect: the main loop picks a replay only
+      // after closing the old backend, and the close fails any write still blocked on it.
+      val replayLock = Any()
       val backendHolder = AtomicReference<Backend?>(null)
       val chromeOpen = AtomicBoolean(true)
       // chromeOut is shared by the PONG reply below and the backend loop.
@@ -194,9 +200,13 @@ object DevtoolsProxy {
             }
             if (frame.opcode == Ws.PONG) continue
             val text = frame.payload.toString(Charsets.UTF_8)
-            InspectProxyMessages.record(recorded, text)
-            val backend = backendHolder.get()
-            if (backend != null) {
+            val queued = synchronized(replayLock) {
+              InspectProxyMessages.record(recorded, text)
+              val backend = backendHolder.get()
+              if (backend == null) {
+                pending.add(frame.payload)
+                return@synchronized true
+              }
               try {
                 backend.write(frame.opcode, frame.payload)
               } catch (t: Throwable) {
@@ -207,18 +217,22 @@ object DevtoolsProxy {
                 // as long as this half-broken connection stays up.
                 backend.close()
               }
-            } else {
-              pending.add(frame.payload)
+              false
+            }
+            if (queued) {
               // The backend may have been published after the holder check
               // above but past its own drain point; drain here so the frame
-              // does not wait for the next reconnect.
+              // does not wait for the next reconnect. Under replayLock too: a
+              // failed write puts the frame it took back into `pending`.
               val published = backendHolder.get()
               if (published != null) {
-                try {
-                  drainPending(pending, published)
-                } catch (t: Throwable) {
-                  log("to-backend ${t.message}")
-                  published.close()
+                synchronized(replayLock) {
+                  try {
+                    drainPending(pending, published)
+                  } catch (t: Throwable) {
+                    log("to-backend ${t.message}")
+                    published.close()
+                  }
                 }
               }
             }
@@ -238,10 +252,11 @@ object DevtoolsProxy {
             continue
           }
           val replayIds = HashSet<Int>()
-          log("backend up, replay ${recorded.size}")
+          val replay = synchronized(replayLock) { InspectProxyMessages.replayable(recorded, pending) }
+          log("backend up, replay ${replay.size}")
           try {
             var rid = 990001
-            for (msg in recorded) {
+            for (msg in replay) {
               val rewritten = InspectProxyMessages.rewriteId(msg, rid)
               replayIds.add(rid)
               rid++

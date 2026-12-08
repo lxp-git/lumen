@@ -553,12 +553,23 @@ def cmd_kv(cdp, args):
                  {"storageId": LOCAL_STORAGE, "key": args.key, "value": args.value})
     else:
         cdp.call("DOMStorage.removeDOMStorageItem", {"storageId": LOCAL_STORAGE, "key": args.key})
-    cdp.wait_events(0.3)  # a rejected write comes back as a Console error + revert event
-    errors = [e["params"]["message"]["text"] for e in cdp.events
-              if e["method"] == "Console.messageAdded"]
+    cdp.wait_events(0.3)  # a rejected write comes back as a storage error + revert event
+    errors = [storage_error(e) for e in cdp.events if storage_error(e)]
     if errors:
         raise LumenError("; ".join(errors))
     print("ok")
+
+
+def storage_error(event):
+    """The text of a storage error Lumen reports: Log.entryAdded, or Console.messageAdded from
+    agents up to 0.3.0 and this release's earlier builds."""
+    if event["method"] == "Log.entryAdded":
+        entry = event["params"]["entry"]
+        if entry.get("source") == "storage" and entry.get("level") == "error":
+            return entry["text"]
+    elif event["method"] == "Console.messageAdded":
+        return event["params"]["message"]["text"]
+    return None
 
 
 def databases(cdp):

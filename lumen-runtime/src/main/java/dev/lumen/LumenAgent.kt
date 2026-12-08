@@ -104,7 +104,6 @@ object LumenAgent {
   ): List<ChromeDevtoolsDomain> {
     return listOf(
       Browser(),
-      Console(),
       DOMStorage(app),
       IndexedDB(app),
       Log(eventStore),

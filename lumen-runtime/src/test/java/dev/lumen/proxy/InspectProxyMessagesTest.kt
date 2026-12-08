@@ -30,6 +30,22 @@ class InspectProxyMessagesTest {
   }
 
   @Test
+  fun callsThatNeverReachedABackendAreSentOnceNotReplayed() {
+    val pageEnable = """{"id":3,"method":"Page.enable","params":{}}"""
+    val logEnable = """{"id":4,"method":"Log.enable","params":{}}"""
+    val recorded = mutableListOf<String>()
+    InspectProxyMessages.record(recorded, pageEnable)
+    InspectProxyMessages.record(recorded, logEnable)
+    // First connect: everything Chrome sent is still pending, so nothing is replayed.
+    val pending = listOf(pageEnable.toByteArray(), logEnable.toByteArray())
+    assertEquals(emptyList<String>(), InspectProxyMessages.replayable(recorded, pending))
+    // After an app restart: both reached the old process, so both are replayed.
+    assertEquals(recorded, InspectProxyMessages.replayable(recorded, emptyList()))
+    // Chrome re-sent Log.enable while the app was down: only Page.enable is replayed.
+    assertEquals(listOf(pageEnable), InspectProxyMessages.replayable(recorded, listOf(logEnable.toByteArray())))
+  }
+
+  @Test
   fun rewriteIdAndFilterReplayResponses() {
     val rewritten = InspectProxyMessages.rewriteId("""{"id":7,"method":"Network.enable"}""", 990001)
     assertTrue(rewritten.contains("990001"))

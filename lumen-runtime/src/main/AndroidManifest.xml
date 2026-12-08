@@ -4,6 +4,11 @@
     <!-- Loopback CDP for scripts/lumen-proxy.sh (127.0.0.1 only). Debug library. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Lumen's debug notification (log pages, HAR export). Android 13+ shows it once the user
+         allows notifications for the app, in Settings or with adb shell pm grant; Lumen never
+         asks. Without this declaration it could not be allowed at all. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Auto-start the agent before Application.onCreate. Host apps need no glue code. -->
     <application>
         <provider

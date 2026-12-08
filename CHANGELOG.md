@@ -16,6 +16,19 @@
 - Verified with AGP 9.4 / Gradle 9.8 / OkHttp 5.5 (skydoves/Pokedex) besides AGP 8.9.
 
 **Fixes**
+- Console input is evaluated in current Chrome. Lumen's execution context had no `origin`,
+  which Chrome rejects, so typing in Console did nothing.
+- Lumen's own messages reach Console in current Chrome: refused storage edits, the disabled
+  database delete, and a line naming the attached process and pid. They used the Console
+  domain, which Chrome no longer has. `lumen.py kv` reads the new and the old form; an older
+  `lumen.py` prints `ok` for a refused edit, so update the plugin along with the app.
+- DevTools no longer throws when it attaches or when throttling changes: Lumen answers
+  `Network.emulateNetworkConditionsByRule` with an error, since it does not throttle.
+- With `scripts/lumen-proxy.sh`, the calls Chrome makes before the app answers no longer
+  reach the app twice.
+- Lumen's debug notification can show on Android 13+: debug builds declare
+  `POST_NOTIFICATIONS`. Allow the app's notifications in Settings or with
+  `adb shell pm grant <package> android.permission.POST_NOTIFICATIONS`; Lumen never asks.
 - Preferences DataStore edits from DevTools work on DataStore 1.1+ and with the common
   `by preferencesDataStore(...)` delegate; they always failed before.
 - App log tags that start with `Lumen` are no longer hidden from Console.

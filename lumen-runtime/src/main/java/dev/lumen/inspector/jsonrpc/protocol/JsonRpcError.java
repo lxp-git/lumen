@@ -40,7 +40,9 @@ public class JsonRpcError {
     INVALID_REQUEST(-32600),
     METHOD_NOT_FOUND(-32601),
     INVALID_PARAMS(-32602),
-    INTERNAL_ERROR(-32603);
+    INTERNAL_ERROR(-32603),
+    /** What Chrome answers when a command cannot be carried out; its frontend expects some. */
+    SERVER_ERROR(-32000);
 
     private final int mProtocolValue;
 

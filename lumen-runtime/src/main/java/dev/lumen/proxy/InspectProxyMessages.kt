@@ -31,6 +31,17 @@ internal object InspectProxyMessages {
     recorded.add(text)
   }
 
+  /**
+   * What to re-send to a new backend: recorded calls that reached an earlier one. A call still
+   * in [pending] never reached any backend and goes out with the pending frames; replaying it
+   * as well ran it twice (on the first connect, that was every `*.enable` Chrome sent).
+   */
+  fun replayable(recorded: List<String>, pending: Collection<ByteArray>): List<String> {
+    if (pending.isEmpty()) return recorded.toList()
+    val queued = pending.mapTo(HashSet()) { it.toString(Charsets.UTF_8) }
+    return recorded.filter { it !in queued }
+  }
+
   fun rewriteId(text: String, id: Int): String {
     return try {
       JSONObject(text).put("id", id).toString()

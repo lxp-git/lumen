@@ -1,6 +1,8 @@
 package dev.lumen.inspector.protocol.module
 
+import android.os.Process
 import dev.lumen.common.ProcessUtil
+import dev.lumen.inspector.console.CLog
 import dev.lumen.inspector.jsonrpc.JsonRpcPeer
 import dev.lumen.inspector.jsonrpc.JsonRpcResult
 import dev.lumen.inspector.jsonrpc.RawJsonResult
@@ -19,16 +21,33 @@ class Page : ChromeDevtoolsDomain {
 
   @ChromeDevtoolsMethod
   fun enable(peer: JsonRpcPeer, params: JSONObject?) {
+    // Under lumen-proxy.sh each app restart replays Page.enable to the new process, and the
+    // window still has the old process's context: drop it first, or the Console's context
+    // menu gains another "top" per restart. Chrome ignores an id it does not have. Not
+    // Runtime.executionContextsCleared: unless Preserve log is on, that clears the Console,
+    // and the old process's logs with it.
     peer.invokeMethod(
-      "Runtime.executionContextCreated",
-      JSONObject().put("context", JSONObject().put("frameId", FRAME_ID).put("id", 1)),
+      "Runtime.executionContextDestroyed",
+      JSONObject().put("executionContextId", CONTEXT_ID).put("executionContextUniqueId", CONTEXT_UNIQUE_ID),
       null,
     )
-    val banner = JSONObject()
-      .put("source", Console.MessageSource.JAVASCRIPT.protocolValue)
-      .put("level", Console.MessageLevel.LOG.protocolValue)
-      .put("text", "Lumen attached\n          Attached to ${ProcessUtil.getProcessName()}\n")
-    peer.invokeMethod("Console.messageAdded", JSONObject().put("message", banner), null)
+    // The Console's execution context, shaped like V8's. Chrome parses `origin` as a URL and
+    // drops the context when it is missing, and then Console input is never evaluated.
+    // auxData ties it to the lumen:// frame as that frame's default context.
+    val context = JSONObject()
+      .put("id", CONTEXT_ID)
+      .put("origin", selfUrl())
+      .put("name", "")
+      .put("uniqueId", CONTEXT_UNIQUE_ID)
+      .put("auxData", JSONObject().put("isDefault", true).put("type", "default").put("frameId", FRAME_ID))
+    peer.invokeMethod("Runtime.executionContextCreated", JSONObject().put("context", context), null)
+    // Which process this window shows; under lumen-proxy.sh it repeats for each restart.
+    val banner = "Lumen attached to ${ProcessUtil.getProcessName()} (pid ${Process.myPid()})"
+    peer.invokeMethod(
+      "Log.entryAdded",
+      CLog.entryAdded(Console.MessageLevel.LOG, Console.MessageSource.OTHER, banner),
+      null,
+    )
   }
 
   @ChromeDevtoolsMethod
@@ -87,6 +106,8 @@ class Page : ChromeDevtoolsDomain {
 
   private companion object {
     const val FRAME_ID = "1"
+    const val CONTEXT_ID = 1
+    const val CONTEXT_UNIQUE_ID = "lumen-1"
 
     fun selfUrl(): String = "lumen://" + ProcessUtil.getProcessName()
 

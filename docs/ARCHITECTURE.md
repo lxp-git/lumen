@@ -88,10 +88,13 @@ serves `/json*` discovery or upgrades to a WebSocket. `MethodDispatcher` maps
 unknown methods with `{}` so Chrome's startup sequence never stalls.
 
 Domains (`inspector/protocol/module`): `Network`, `Fetch` + `IO` (overrides / interception),
-`Log`, `Console`, `Runtime`, `Page`, `Target`, `Browser`, `DOMStorage` + `IndexedDB` + `Storage`
+`Log`, `Runtime`, `Page`, `Target`, `Browser`, `DOMStorage` + `IndexedDB` + `Storage`
 (key-value stores), `Database` (SQLite, scriptable only), and `Lumen`, a custom domain for
 segment switching, export, mock rules and the compact queries the CLI uses (`listRequests`,
-`getRequest`, `getLogs`).
+`getRequest`, `getLogs`). Current Chrome has no Console domain, so Lumen's own Console lines
+(a refused storage edit, the attach line) go out as `Log.entryAdded` through `CLog`, like
+logcat. `Network.emulateNetworkConditionsByRule` is answered with an error rather than `{}`:
+Lumen does not throttle, and Chrome reads `ruleIds` from a success.
 
 When `scripts/lumen-proxy.sh` runs, an `app_process` sidecar (`DevtoolsProxy`) holds the
 abstract socket for the whole USB session and forwards to the app's loopback port, so the

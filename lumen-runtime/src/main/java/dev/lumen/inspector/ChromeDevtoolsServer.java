@@ -196,6 +196,10 @@ public class ChromeDevtoolsServer implements SimpleEndpoint {
       case METHOD_NOT_FOUND:
         LogRedirector.d(TAG, "Method not implemented: " + errorMessage.message);
         break;
+      case SERVER_ERROR:
+        // A deliberate answer, e.g. no network throttling, sent on every attach: not a fault.
+        LogRedirector.d(TAG, "Declined: " + errorMessage.message);
+        break;
       default:
         LogRedirector.w(TAG, "Error processing remote message", e);
     }

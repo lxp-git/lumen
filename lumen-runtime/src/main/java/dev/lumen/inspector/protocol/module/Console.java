@@ -9,27 +9,15 @@ package dev.lumen.inspector.protocol.module;
 
 import android.annotation.SuppressLint;
 
-import dev.lumen.inspector.console.ConsolePeerManager;
-import dev.lumen.inspector.jsonrpc.JsonRpcPeer;
-import dev.lumen.inspector.protocol.ChromeDevtoolsDomain;
-import dev.lumen.inspector.protocol.ChromeDevtoolsMethod;
 import dev.lumen.json.annotation.JsonProperty;
 import dev.lumen.json.annotation.JsonValue;
 
-import org.json.JSONObject;
-
-public class Console implements ChromeDevtoolsDomain {
-  public Console() {
-  }
-
-  @ChromeDevtoolsMethod
-  public void enable(JsonRpcPeer peer, JSONObject params) {
-    ConsolePeerManager.getOrCreateInstance().addPeer(peer);
-  }
-
-  @ChromeDevtoolsMethod
-  public void disable(JsonRpcPeer peer, JSONObject params) {
-    ConsolePeerManager.getOrCreateInstance().removePeer(peer);
+/**
+ * Types from the old Console domain, still used for levels, sources and call frames. Current
+ * Chrome no longer has that domain; Lumen's own messages go out as `Log.entryAdded` (`CLog`).
+ */
+public final class Console {
+  private Console() {
   }
 
   @SuppressLint({ "UsingDefaultJsonDeserializer", "EmptyJsonPropertyUse" })

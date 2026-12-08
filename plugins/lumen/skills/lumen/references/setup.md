@@ -63,7 +63,7 @@ lumen {
   wsMaxFrameChars = 16384    // characters kept per frame
   mockEnabled = true         // serve rules from assets/lumen-mocks and runtime rules
   mockRecordOverrides = false // persist DevTools "Override content" as offline rules
-  debugFab = true            // notification with log-segment / export actions
+  debugFab = true            // notification with log-segment / export actions (Android 13+: allow the app's notifications)
   debugLogs = false          // Lumen's own diagnostics in logcat (tags Lumen*)
 }
 ```

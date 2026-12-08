@@ -206,6 +206,39 @@ class CdpClientTest(unittest.TestCase):
                           "maxFrames": 100}, sent[2])
         client.ws.close()
 
+    def test_kv_writes_report_storage_errors_from_new_and_old_agents(self):
+        def event(method, params):
+            return server_frame(0x1, json.dumps({"method": method, "params": params}).encode())
+
+        def handler(msg):
+            key = msg["params"].get("key")
+            frames = [reply(msg, {})]
+            if key == "new":
+                frames.append(event("Log.entryAdded", {"entry": {
+                    "source": "storage", "level": "error", "text": "Failed to remove new",
+                    "timestamp": 1}}))
+            elif key == "old":
+                frames.append(event("Console.messageAdded", {"message": {
+                    "source": "storage", "level": "error", "text": "Failed to set old"}}))
+            elif key == "fine":  # a logcat line from the app is not Lumen refusing the write
+                frames.append(event("Log.entryAdded", {"entry": {
+                    "source": "other", "level": "error", "text": "E/App: boom", "timestamp": 1}}))
+            return frames
+
+        server, client = self.connect(handler)
+        parse = lumen.build_parser().parse_args
+        with self.assertRaisesRegex(lumen.LumenError, "Failed to remove new"):
+            lumen.cmd_kv(client, parse(["kv", "rm", "new"]))
+        client.events.clear()
+        with self.assertRaisesRegex(lumen.LumenError, "Failed to set old"):
+            lumen.cmd_kv(client, parse(["kv", "set", "old", "1"]))
+        client.events.clear()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            lumen.cmd_kv(client, parse(["kv", "set", "fine", "1"]))
+        self.assertEqual("ok", out.getvalue().strip())
+        client.ws.close()
+
     def test_error_reply_raises(self):
         def handler(msg):
             return [server_frame(0x1, json.dumps(

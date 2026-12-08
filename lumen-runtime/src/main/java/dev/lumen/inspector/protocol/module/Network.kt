@@ -86,6 +86,18 @@ class Network(
   fun emulateNetworkConditions(peer: JsonRpcPeer, params: JSONObject?) {
   }
 
+  /**
+   * Chrome's throttling menu, also sent on attach. Lumen does not slow OkHttp down, so it says
+   * so: the frontend reads `ruleIds` from a success reply (an empty `{}` made it throw) and
+   * quietly skips this error.
+   */
+  @ChromeDevtoolsMethod
+  fun emulateNetworkConditionsByRule(peer: JsonRpcPeer, params: JSONObject?): JsonRpcResult {
+    throw JsonRpcException(
+      JsonRpcError(JsonRpcError.ErrorCode.SERVER_ERROR, "Lumen does not emulate network conditions", null),
+    )
+  }
+
   @ChromeDevtoolsMethod
   fun setAcceptedEncodings(peer: JsonRpcPeer, params: JSONObject?) {
   }

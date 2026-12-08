@@ -121,6 +121,7 @@ class IndexedDB(context: Context) : ChromeDevtoolsDomain {
   @ChromeDevtoolsMethod
   fun deleteDatabase(peer: JsonRpcPeer, params: JSONObject?) {
     CLog.writeToConsole(
+      peer,
       Console.MessageLevel.ERROR,
       Console.MessageSource.STORAGE,
       "Delete database is disabled; clear one object store instead.",
