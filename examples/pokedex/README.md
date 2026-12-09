@@ -12,7 +12,7 @@ Android Lumen supports. Nothing in Pokedex's Kotlin code changes.
 ```diff
  # gradle/libs.versions.toml
  [versions]
-+lumen = "0.3.0"
++lumen = "0.4.0"
  [plugins]
 +lumen = { id = "io.github.lxp-git.lumen", version.ref = "lumen" }
 

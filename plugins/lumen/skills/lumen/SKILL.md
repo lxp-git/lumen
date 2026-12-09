@@ -174,7 +174,7 @@ Add the plugin to the **application** module (Kotlin DSL shown):
 ```kotlin
 plugins {
   id("com.android.application")
-  id("io.github.lxp-git.lumen") version "0.3.0"
+  id("io.github.lxp-git.lumen") version "0.4.0"
 }
 ```
 

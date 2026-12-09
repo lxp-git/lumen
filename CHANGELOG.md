@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 — 2026-12-09
 
 **Compatibility**
 - The plugin no longer declares an ASM dependency, so the app's build classpath keeps AGP's

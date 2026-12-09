@@ -19,7 +19,7 @@ Version catalog:
 
 ```toml
 [versions]
-lumen = "0.3.0"
+lumen = "0.4.0"
 
 [plugins]
 lumen = { id = "io.github.lxp-git.lumen", version.ref = "lumen" }
@@ -33,7 +33,7 @@ plugins {
 }
 ```
 
-Groovy: `id 'io.github.lxp-git.lumen' version '0.3.0'`.
+Groovy: `id 'io.github.lxp-git.lumen' version '0.4.0'`.
 
 Apply it to the app module only. It instruments OkHttp wherever the client is built,
 including library modules and third-party SDKs. Do **not** add `lumen-runtime` /
