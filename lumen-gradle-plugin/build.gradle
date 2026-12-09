@@ -43,7 +43,14 @@ tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
         apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_1)
         // 2.1 is deprecated in newer compilers; it is the floor on purpose.
         freeCompilerArgs.add('-Xsuppress-version-warnings')
+        // Apps' Gradle may run on JDK 17 (AGP 9's floor). Compile against the JDK 17 API
+        // whatever JDK builds Lumen, so no newer JDK method reaches the plugin.
+        freeCompilerArgs.add('-Xjdk-release=17')
     }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
 }
 
 dependencies {

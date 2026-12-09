@@ -4,7 +4,8 @@ Issues and pull requests are welcome at https://github.com/lxp-git/lumen.
 
 ## Build and test
 
-JDK 17+, Android SDK (API 37.2), and a device or emulator for anything user-visible.
+JDK 21+ (AGP 9.3's lint needs it; CI uses 25), Android SDK (API 37.2), and a device or
+emulator for anything user-visible.
 
 ```bash
 ./gradlew :lumen-runtime:testDebugUnitTest      # JVM unit tests

@@ -11,12 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # JDK 17, the oldest AGP 9 runs on, so the plugin cannot pick up newer JDK APIs
-      # (ubuntu-26.04 defaults to 25).
+      # JDK 25. AGP 9.3's lint needs 21+; the plugin compiles with -Xjdk-release=17, so it
+      # still cannot pick up JDK APIs newer than AGP 9's floor.
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
 
       # No android-actions/setup-android: the hosted Ubuntu images already ship the
       # SDK (ANDROID_HOME, android-37.2, build-tools 34-37).

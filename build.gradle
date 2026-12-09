@@ -4,7 +4,9 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:9.5.1'
+        // AGP 9.3 is the newest that runs on Gradle 9.5, so apps still on Gradle 9.5 can
+        // includeBuild this checkout (AGP 9.5 needs Gradle 9.6). Its lint needs JDK 21+.
+        classpath 'com.android.tools.build:gradle:9.3.1'
         // AGP 9 compiles Kotlin itself; this only picks a newer compiler than AGP's default.
         classpath 'org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21'
         classpath 'com.vanniktech:gradle-maven-publish-plugin:0.37.0'
